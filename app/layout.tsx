@@ -12,41 +12,41 @@ const inter = Inter({
 export const metadata: Metadata = {
   metadataBase: new URL("https://learningorbit.in"),
   title: {
-    default: "LearningOrbit — AI-Powered Exam Prep for JEE, NEET, GATE & More",
+    default: "LearningOrbit — All-in-One Habit, Goal & Study Tracker",
     template: "%s · LearningOrbit",
   },
   description:
-    "Personalised AI roadmaps, session tracking, and smart analytics for Indian competitive exams. Ace JEE, NEET, GATE, UPSC, CAT, CA & CLAT with LearningOrbit.",
+    "Track daily habits, focused study hours, routines, and long-term goals in one calm command center. Visualize progress with interactive charts, streaks, and heatmaps — synced with Firebase.",
   keywords: [
-    "JEE preparation",
-    "NEET study plan",
-    "GATE exam preparation",
-    "UPSC roadmap",
-    "CAT preparation",
-    "CA study plan",
-    "CLAT preparation",
-    "AI study planner India",
-    "competitive exam tracker",
+    "habit tracker",
+    "study tracker",
+    "goal tracker",
+    "90 day challenge tracker",
+    "daily routine planner",
+    "study hours log",
+    "progress analytics",
+    "productivity dashboard",
+    "streak tracker",
     "LearningOrbit",
   ],
   authors: [{ name: "LearningOrbit", url: "https://learningorbit.in" }],
   creator: "LearningOrbit",
   publisher: "LearningOrbit",
-  category: "Education",
+  category: "Productivity",
   openGraph: {
     type: "website",
     url: "https://learningorbit.in",
     siteName: "LearningOrbit",
-    title: "LearningOrbit — AI Study Roadmaps for JEE, NEET, GATE & More",
+    title: "LearningOrbit — All-in-One Habit, Goal & Study Tracker",
     description:
-      "Build a personalised, AI-generated study roadmap for any Indian competitive exam. Track sessions, analyse progress, and stay on target.",
+      "Build consistent habits, log deep study hours, customize your daily routine, and hit your 90-day goals with visual progress charts.",
     locale: "en_IN",
   },
   twitter: {
     card: "summary_large_image",
-    title: "LearningOrbit — AI-Powered Exam Prep",
+    title: "LearningOrbit — Habit, Goal & Study Tracker",
     description:
-      "Personalised AI roadmaps for JEE, NEET, GATE, UPSC, CAT, CA & CLAT.",
+      "One calm command center for your habits, routines, study hours, and 90-day goals.",
   },
   robots: {
     index: true,
@@ -72,9 +72,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning className={inter.variable}>
       <body style={{ fontFamily: "var(--font-inter), 'Segoe UI', system-ui, sans-serif" }}>
-        <AuthProvider>
-          {children}
-        </AuthProvider>
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );

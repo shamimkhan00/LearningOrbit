@@ -7,6 +7,7 @@ import { doc, getDoc } from "firebase/firestore";
 import { useAuth } from "@/providers/AuthProvider";
 import { db } from "@/lib/firebase";
 import { hasActiveAccess } from "@/lib/subscription";
+import { PAYMENTS_ENABLED } from "@/lib/features";
 
 export default function ProtectedLayout({
   children,
@@ -24,8 +25,14 @@ export default function ProtectedLayout({
     if (loading) return;
 
     if (!user) {
-      alert("User needs to log in / sign up");
-      router.replace("/");
+      router.replace("/sign-in");
+      return;
+    }
+
+    // Payments are turned off for now — all authenticated users get full access.
+    if (!PAYMENTS_ENABLED) {
+      setHasAccess(true);
+      setCheckingAccess(false);
       return;
     }
 
@@ -76,7 +83,11 @@ export default function ProtectedLayout({
   }, [loading, user, router]);
 
   if (loading || checkingAccess) {
-    return <div>Loading...</div>;
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#080e19] text-[#edf4ff]">
+        <div className="text-sm text-[#91a2ba]">Loading your command center…</div>
+      </div>
+    );
   }
 
   if (!user || (!hasAccess && !accessError)) {
@@ -85,30 +96,13 @@ export default function ProtectedLayout({
 
   if (accessError) {
     return (
-      <div
-        style={{
-          minHeight: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          padding: "24px",
-          textAlign: "center",
-        }}
-      >
-        <div style={{ maxWidth: 520 }}>
-          <h1 style={{ marginBottom: 12 }}>Subscription check paused</h1>
-          <p style={{ marginBottom: 20 }}>{accessError}</p>
+      <div className="flex min-h-screen items-center justify-center bg-[#080e19] p-6 text-center text-[#edf4ff]">
+        <div className="max-w-md">
+          <h1 className="mb-3 text-xl font-bold">Subscription check paused</h1>
+          <p className="mb-5 text-sm text-[#91a2ba]">{accessError}</p>
           <button
             onClick={() => window.location.reload()}
-            style={{
-              padding: "12px 18px",
-              borderRadius: 10,
-              border: "none",
-              cursor: "pointer",
-              background: "linear-gradient(135deg,#6366F1,#8B5CF6)",
-              color: "#fff",
-              fontWeight: 700,
-            }}
+            className="rounded-xl bg-[#42d6a0] px-5 py-2.5 text-sm font-bold text-[#06251d]"
           >
             Retry
           </button>
