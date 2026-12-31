@@ -354,7 +354,9 @@ export default function PricingPage() {
         throw new Error(data.message || "Unable to start payment.");
       }
 
-      if (!data.paymentSessionId) {
+      const paymentSessionId = data.paymentSessionId ?? data.payment_session_id;
+
+      if (!paymentSessionId) {
         throw new Error("Payment session was not created.");
       }
 
@@ -372,7 +374,7 @@ export default function PricingPage() {
       }
 
       await cashfree.checkout({
-        paymentSessionId: data.paymentSessionId,
+        paymentSessionId,
         redirectTarget: "_self",
       });
     } catch (err) {
