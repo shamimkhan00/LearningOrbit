@@ -1,7 +1,7 @@
 import { Timestamp } from "firebase/firestore";
 
 export type SubscriptionData = {
-  plan?: "trial" | "monthly";
+  plan?: "trial" | "monthly" | "pass_90d";
   subscriptionStatus?: "trial" | "active" | "expired";
   trialEndsAt?: Timestamp | null;
   subscriptionEndsAt?: Timestamp | null;

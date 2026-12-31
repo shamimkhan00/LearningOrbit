@@ -794,7 +794,7 @@ export default function TrackerApp() {
                     <input
                       value={habitDuration}
                       onChange={(e) => setHabitDuration(e.target.value)}
-                      placeholder="Duration (e.g. 45 min)"
+                      placeholder="Duration (e.g. 45 min , 2 hr)"
                       className="rounded-xl border border-[#30425a] bg-[#0c1625] px-3 py-2 text-sm text-[#edf4ff] outline-none focus:border-[#42d6a0]"
                     />
                     <button
@@ -1584,8 +1584,7 @@ export default function TrackerApp() {
                 </div>
               )}
               <p className="text-xs text-[#91a2ba]">
-                All changes save automatically to your Firebase account so your tracker stays in
-                sync across devices.
+                All changes save automatically.
               </p>
             </div>
 

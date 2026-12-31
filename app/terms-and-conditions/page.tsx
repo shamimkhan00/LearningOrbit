@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import SiteFooter from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
   title: "Terms of Service | LearningOrbit",
@@ -259,6 +260,7 @@ export default function TermsPage() {
           </a>
         </div>
       </div>
+      <SiteFooter />
     </div>
   );
 }

@@ -252,7 +252,16 @@ export async function saveDayEntry(uid: string, dateKey: string, entry: DayEntry
 }
 
 export async function saveSessionRecord(uid: string, session: StudySession): Promise<void> {
-  await setDoc(sessionDocRef(uid, session.id), session, { merge: false });
+  const safeSession = {
+    id: session.id,
+    date: session.date,
+    subject: session.subject,
+    minutes: session.minutes,
+    ...(session.ruleId !== undefined ? { ruleId: session.ruleId } : {}),
+    ...(session.notes !== undefined ? { notes: session.notes } : {}),
+    ...(session.timestamp !== undefined ? { timestamp: session.timestamp } : {}),
+  };
+  await setDoc(sessionDocRef(uid, session.id), safeSession, { merge: false });
 }
 
 export async function deleteSessionRecord(uid: string, sessionId: string): Promise<void> {

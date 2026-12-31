@@ -62,7 +62,7 @@ function readFirebaseUid(payload: Record<string, unknown>, orderId: string) {
     return tags.firebase_uid;
   }
 
-  const match = orderId.match(/^LO_([^_]+)_/);
+  const match = orderId.match(/^LO90_([^_]+)_/) ?? orderId.match(/^LO_([^_]+)_/);
   return match?.[1] ?? null;
 }
 
@@ -100,11 +100,11 @@ export async function POST(request: Request) {
 
       if (!alreadyActive) {
         const nextSubscriptionEndsAt = new Date();
-        nextSubscriptionEndsAt.setDate(nextSubscriptionEndsAt.getDate() + 30);
+        nextSubscriptionEndsAt.setDate(nextSubscriptionEndsAt.getDate() + 90);
 
         await userRef.set(
           {
-            plan: "monthly",
+            plan: "pass_90d",
             subscriptionStatus: "active",
             subscriptionStartedAt: FieldValue.serverTimestamp(),
             subscriptionEndsAt: nextSubscriptionEndsAt,
@@ -112,6 +112,16 @@ export async function POST(request: Request) {
             paymentProvider: "cashfree",
             paymentOrderId: orderId,
             lastPaymentStatus: orderStatus,
+          },
+          { merge: true },
+        );
+        await userRef.collection("billing").doc("entitlement").set(
+          {
+            plan: "pass_90d",
+            status: "active",
+            validUntil: nextSubscriptionEndsAt.getTime(),
+            cashfreeOrderId: orderId,
+            updatedAt: Date.now(),
           },
           { merge: true },
         );

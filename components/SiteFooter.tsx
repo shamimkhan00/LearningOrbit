@@ -1,0 +1,4 @@
+import Link from "next/link";
+export default function SiteFooter() {
+  return <footer className="border-t border-white/10 bg-[#080e19] px-6 py-8 text-sm text-[#91a2ba]"><div className="mx-auto flex max-w-[960px] flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"><p className="m-0">© {new Date().getFullYear()} LearningOrbit. All rights reserved.</p><nav className="flex flex-wrap gap-x-5 gap-y-2" aria-label="Legal and site links"><Link className="transition hover:text-[#42d6a0]" href="/">Home</Link><Link className="transition hover:text-[#42d6a0]" href="/pricing">Pricing</Link><Link className="transition hover:text-[#42d6a0]" href="/contact">Contact</Link><Link className="transition hover:text-[#42d6a0]" href="/privacy-policy">Privacy Policy</Link><Link className="transition hover:text-[#42d6a0]" href="/terms-and-conditions">Terms of Service</Link></nav></div></footer>;
+}

@@ -17,6 +17,7 @@ import {
 import { auth } from "@/lib/firebase";
 import { useAuth } from "@/providers/AuthProvider";
 import { FREE_MAX_RULES, PASS_PRICE_INR } from "@/lib/entitlements";
+import SiteFooter from "@/components/SiteFooter";
 
 const FREE_FEATURES = [
   `Up to ${FREE_MAX_RULES} daily habits & non-negotiables`,
@@ -620,6 +621,7 @@ export default function PricingPage() {
           }
         }
       `}</style>
+      <SiteFooter />
     </main>
   );
 }

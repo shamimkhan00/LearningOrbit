@@ -83,6 +83,8 @@ export async function POST(request: Request) {
     // Return only payment_session_id to the client.
     return NextResponse.json({
       payment_session_id: data.payment_session_id,
+      paymentSessionId: data.payment_session_id,
+      orderId,
     });
   } catch (error) {
     console.error("Create Cashfree order error:", error);

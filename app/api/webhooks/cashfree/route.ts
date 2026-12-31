@@ -100,6 +100,20 @@ export async function POST(request: Request) {
         uid,
         processedAt: Date.now(),
       });
+
+      tx.set(
+        adminDb.collection("users").doc(uid),
+        {
+          plan: "pass_90d",
+          subscriptionStatus: "active",
+          subscriptionStartedAt: new Date(),
+          subscriptionEndsAt: new Date(nextValidUntil),
+          paymentProvider: "cashfree",
+          paymentOrderId: orderId,
+          updatedAt: new Date(),
+        },
+        { merge: true },
+      );
     });
 
     return NextResponse.json({ ok: true });

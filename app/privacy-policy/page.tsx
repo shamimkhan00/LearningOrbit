@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import SiteFooter from "@/components/SiteFooter";
 
 export const metadata: Metadata = {
   title: "Privacy Policy | LearningOrbit",
@@ -309,6 +310,7 @@ export default function PrivacyPage() {
           </a>
         </div>
       </div>
+      <SiteFooter />
     </div>
   );
 }

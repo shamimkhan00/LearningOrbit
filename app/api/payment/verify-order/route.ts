@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { PASS_90D_DURATION_MS } from "@/lib/cashfree";
 
 export const runtime = "nodejs";
 
@@ -33,7 +34,12 @@ export async function POST(request: Request) {
     }
 
     // Make sure this order belongs to this Firebase user.
-    if (!orderId.startsWith(`LO_${decodedToken.uid}_`)) {
+    // Make sure this order belongs to this Firebase user.
+    const isValidOrderOwner =
+      orderId.startsWith(`LO90_${decodedToken.uid}_`) ||
+      orderId.startsWith(`LO_${decodedToken.uid}_`);
+
+    if (!isValidOrderOwner) {
       return NextResponse.json(
         { message: "Invalid order." },
         { status: 403 },
@@ -79,18 +85,29 @@ export async function POST(request: Request) {
     if (paymentSuccessful && !subscriptionActive) {
       const now = new Date();
       const nextSubscriptionEndsAt = new Date(
-        now.getTime() + 30 * 24 * 60 * 60 * 1000,
+      now.getTime() + PASS_90D_DURATION_MS,
       );
 
       await userRef.set(
         {
-          plan: "monthly",
+          plan: "pass_90d",
           subscriptionStatus: "active",
           subscriptionStartedAt: FieldValue.serverTimestamp(),
           subscriptionEndsAt: nextSubscriptionEndsAt,
           updatedAt: FieldValue.serverTimestamp(),
           paymentProvider: "cashfree",
           paymentOrderId: orderId,
+        },
+        { merge: true },
+      );
+
+      await userRef.collection("billing").doc("entitlement").set(
+        {
+          plan: "pass_90d",
+          status: "active",
+          validUntil: nextSubscriptionEndsAt.getTime(),
+          cashfreeOrderId: orderId,
+          updatedAt: Date.now(),
         },
         { merge: true },
       );
