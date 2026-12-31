@@ -24,13 +24,14 @@ import {
   Crown,
   Lock,
   ShieldAlert,
+  Play,
 } from "lucide-react";
 import { signOut } from "firebase/auth";
 import { useRouter } from "next/navigation";
 import { auth } from "@/lib/firebase";
 import { useAuth } from "@/providers/AuthProvider";
 import { getEntitlementFlags, FREE_MAX_RULES, PASS_PRICE_INR } from "@/lib/entitlements";
-import { useFocusTimer } from "@/hooks/useFocusTimer";
+import { useFocusTimer, formatTimerMMSS } from "@/hooks/useFocusTimer";
 import FocusTimerCard from "./FocusTimerCard";
 import UpgradeModal from "./UpgradeModal";
 import ResetScreen from "./ResetScreen";
@@ -72,6 +73,14 @@ function emptyDay(): DayEntry {
   return { completedHabits: {}, priorities: [], note: "" };
 }
 
+function parseDurationMinutes(duration: string): number {
+  const lower = duration.toLowerCase();
+  const num = parseFloat(lower);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  if (lower.includes("hr") || lower.includes("hour")) return Math.round(num * 60);
+  return Math.round(num);
+}
+
 export default function TrackerApp() {
   const { user } = useAuth();
   const router = useRouter();
@@ -81,6 +90,7 @@ export default function TrackerApp() {
   const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [syncState, setSyncState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const focusTimerRef = useRef<HTMLDivElement | null>(null);
   const loadingData = Boolean(user && loadedUserId !== user.uid);
 
   // Today / form states
@@ -262,6 +272,12 @@ export default function TrackerApp() {
       .reduce((sum, s) => sum + (Number(s.minutes) || 0), 0);
     const weekStudyHours = weekStudyMinutes / 60;
 
+    // Focus hours today
+    const todayFocusMinutes = data.studySessions
+      .filter((s) => s.date === todayKey)
+      .reduce((sum, s) => sum + (Number(s.minutes) || 0), 0);
+    const todayFocusHours = todayFocusMinutes / 60;
+
     // Goals average progress
     const avgGoalPct =
       data.goals.length > 0
@@ -290,6 +306,7 @@ export default function TrackerApp() {
       activeDays,
       streak,
       weekStudyHours,
+      todayFocusHours,
       avgGoalPct,
       endDateFormatted,
     };
@@ -321,7 +338,8 @@ export default function TrackerApp() {
         day: "numeric",
         month: "short",
       });
-      out.push({ day: label, hours: Number((mins / 60).toFixed(2)) });
+      // Keep 2 decimal places so short sessions (even 1 min) stay > 0
+      out.push({ day: label, hours: Number((mins / 60).toFixed(2)), minutes: mins });
     }
     return out;
   }, [data.studySessions, todayKey]);
@@ -329,15 +347,20 @@ export default function TrackerApp() {
   const subjectData = useMemo(() => {
     const map = new Map<string, number>();
     for (const s of data.studySessions) {
-      const key = s.subject.trim() || "General";
+      const key = s.subject?.trim() || "General";
       map.set(key, (map.get(key) ?? 0) + (Number(s.minutes) || 0));
     }
     return Array.from(map.entries())
-      .map(([subject, mins]) => ({ subject, hours: Number((mins / 60).toFixed(1)) }))
-      .sort((a, b) => b.hours - a.hours)
+      .map(([subject, mins]) => ({
+        subject,
+        // Changed from .toFixed(1) to .toFixed(2) so 1-2 min sessions show a bar instead of 0
+        hours: Number((mins / 60).toFixed(2)),
+        minutes: mins,
+      }))
+      .filter((item) => item.minutes > 0)
+      .sort((a, b) => b.minutes - a.minutes)
       .slice(0, 7);
   }, [data.studySessions]);
-
   // Handlers
   function toggleHabit(id: string) {
     updateTodayDay((d) => ({
@@ -347,6 +370,35 @@ export default function TrackerApp() {
         [id]: !d.completedHabits[id],
       },
     }));
+  }
+
+  function handleHabitClick(h: HabitItem) {
+    const done = Boolean(todayEntry.completedHabits[h.id]);
+    const mins = parseDurationMinutes(h.duration);
+
+    // If not done and has a positive duration, start the live Focus Timer instead of checking off immediately
+    if (!done && mins > 0) {
+      // If this exact habit is already running, do nothing (handled by Stop button)
+      if (timer.isRunning && timer.activeTimer?.ruleId === h.id) return;
+      timer.startTimer({
+        durationMinutes: mins,
+        subject: h.name,
+        ruleId: h.id,
+        mode: "countdown",
+      });
+      if (typeof window !== "undefined" && window.innerWidth < 1024) {
+        setTimeout(() => {
+          focusTimerRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+          });
+        }, 80);
+      }
+      return;
+    }
+
+    // Otherwise (already done OR no duration like "Daily"), toggle normally
+    toggleHabit(h.id);
   }
 
   function addHabit() {
@@ -566,8 +618,8 @@ export default function TrackerApp() {
                 })
               }
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-[11px] font-bold transition ${entitlements.isPass
-                  ? "border-[#245b4d] bg-[#163a34] text-[#42d6a0]"
-                  : "border-[#f3bd68]/40 bg-[#f3bd68]/10 text-[#f3bd68] hover:bg-[#f3bd68]/20"
+                ? "border-[#245b4d] bg-[#163a34] text-[#42d6a0]"
+                : "border-[#f3bd68]/40 bg-[#f3bd68]/10 text-[#f3bd68] hover:bg-[#f3bd68]/20"
                 }`}
             >
               <Crown className="h-3.5 w-3.5" />
@@ -613,63 +665,65 @@ export default function TrackerApp() {
         </header>
 
         {/* Hero Challenge Card */}
-        <section
-          className="relative overflow-hidden rounded-[24px] border border-[#31524f] p-5 shadow-[0_14px_40px_rgba(0,0,0,0.35)] sm:p-6"
-          style={{
-            background: "linear-gradient(120deg, #173a3a, #15243a 65%, #1b2940)",
-          }}
-        >
-          <div className="pointer-events-none absolute -top-24 -right-16 h-56 w-56 rounded-full border border-white/10 shadow-[0_0_0_25px_rgba(255,255,255,0.03),0_0_0_50px_rgba(255,255,255,0.02)]" />
-          <div className="relative z-10 flex items-end justify-between gap-4">
-            <div className="max-w-xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-extrabold tracking-[1.6px] text-[#a5e8d3] uppercase">
-                  {data.config.heroEyebrow}
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase ${data.config.mode === "strict"
+        {tab === "today" && (
+          <section
+            className="relative overflow-hidden rounded-[24px] border border-[#31524f] p-5 shadow-[0_14px_40px_rgba(0,0,0,0.35)] sm:p-6"
+            style={{
+              background: "linear-gradient(120deg, #173a3a, #15243a 65%, #1b2940)",
+            }}
+          >
+            <div className="pointer-events-none absolute -top-24 -right-16 h-56 w-56 rounded-full border border-white/10 shadow-[0_0_0_25px_rgba(255,255,255,0.03),0_0_0_50px_rgba(255,255,255,0.02)]" />
+            <div className="relative z-10 flex items-end justify-between gap-4">
+              <div className="max-w-xl">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-extrabold tracking-[1.6px] text-[#a5e8d3] uppercase">
+                    {data.config.heroEyebrow}
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase ${data.config.mode === "strict"
                       ? "border-[#ff7e83]/50 bg-[#43252c]/70 text-[#ffc2c6]"
                       : "border-[#42d6a0]/40 bg-[#163a34]/80 text-[#a5e8d3]"
-                    }`}
-                >
-                  {data.config.mode === "strict" ? (
-                    <ShieldAlert className="h-3 w-3" />
-                  ) : null}
-                  {data.config.mode === "strict" ? "Hard Mode" : "Builder Mode"}
-                </span>
-                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#d7e7fa]">
-                  Attempt #{data.config.attemptNumber || 1}
-                </span>
+                      }`}
+                  >
+                    {data.config.mode === "strict" ? (
+                      <ShieldAlert className="h-3 w-3" />
+                    ) : null}
+                    {data.config.mode === "strict" ? "Hard Mode" : "Builder Mode"}
+                  </span>
+                  <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-[#d7e7fa]">
+                    Attempt #{data.config.attemptNumber || 1}
+                  </span>
+                </div>
+                <h2 className="mt-2 mb-1.5 text-[clamp(24px,4.5vw,34px)] leading-tight font-bold tracking-tight text-white">
+                  {data.config.heroHeading}
+                </h2>
+                <p className="text-sm text-[#bdd0d9]">{data.config.heroDescription}</p>
               </div>
-              <h2 className="mt-2 mb-1.5 text-[clamp(24px,4.5vw,34px)] leading-tight font-bold tracking-tight text-white">
-                {data.config.heroHeading}
-              </h2>
-              <p className="text-sm text-[#bdd0d9]">{data.config.heroDescription}</p>
+              <div className="min-w-[84px] text-right">
+                <div className="text-[32px] leading-none font-bold text-white">
+                  {String(Math.max(1, stats.elapsed)).padStart(2, "0")}
+                </div>
+                <div className="mt-1 text-[10px] font-semibold tracking-wider text-[#b5c9d2]">
+                  DAY OF {stats.duration}
+                </div>
+              </div>
             </div>
-            <div className="min-w-[84px] text-right">
-              <div className="text-[32px] leading-none font-bold text-white">
-                {String(Math.max(1, stats.elapsed)).padStart(2, "0")}
-              </div>
-              <div className="mt-1 text-[10px] font-semibold tracking-wider text-[#b5c9d2]">
-                DAY OF {stats.duration}
-              </div>
-            </div>
-          </div>
 
-          <div className="relative z-10 mt-5 h-2 w-full overflow-hidden rounded-full bg-white/15">
-            <div
-              className="h-full rounded-full transition-all duration-300"
-              style={{
-                width: `${stats.elapsedPct}%`,
-                background: "linear-gradient(90deg, #45d7a1, #a1f0c8)",
-              }}
-            />
-          </div>
-          <div className="relative z-10 mt-2 flex justify-between text-[11px] text-[#b7c9d4]">
-            <span>{stats.elapsedPct}% of challenge elapsed</span>
-            <span>Ends {stats.endDateFormatted}</span>
-          </div>
-        </section>
+            <div className="relative z-10 mt-5 h-2 w-full overflow-hidden rounded-full bg-white/15">
+              <div
+                className="h-full rounded-full transition-all duration-300"
+                style={{
+                  width: `${stats.elapsedPct}%`,
+                  background: "linear-gradient(90deg, #45d7a1, #a1f0c8)",
+                }}
+              />
+            </div>
+            <div className="relative z-10 mt-2 flex justify-between text-[11px] text-[#b7c9d4]">
+              <span>{stats.elapsedPct}% of challenge elapsed</span>
+              <span>Ends {stats.endDateFormatted}</span>
+            </div>
+          </section>
+        )}
 
         {/* Top 4 Stat Cards */}
         <section className="my-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -689,11 +743,11 @@ export default function TrackerApp() {
             <div className="text-[11px] text-[#9eb0c5]">Consecutive active days</div>
           </div>
           <div className="rounded-[20px] border border-[#26364d] bg-gradient-to-br from-[#121e30] to-[#0f1928] p-4 shadow-[0_14px_40px_rgba(0,0,0,0.3)]">
-            <div className="text-[11px] text-[#91a2ba]">Study hours</div>
+            <div className="text-[11px] text-[#91a2ba]">Focus hours</div>
             <div className="my-1 text-[24px] font-bold tracking-tight">
-              {stats.weekStudyHours.toFixed(1)}h
+              {stats.todayFocusHours.toFixed(1)}h
             </div>
-            <div className="text-[11px] text-[#9eb0c5]">Logged last 7 days</div>
+            <div className="text-[11px] text-[#9eb0c5]">Logged today</div>
           </div>
           <div className="rounded-[20px] border border-[#26364d] bg-gradient-to-br from-[#121e30] to-[#0f1928] p-4 shadow-[0_14px_40px_rgba(0,0,0,0.3)]">
             <div className="text-[11px] text-[#91a2ba]">Goals progress</div>
@@ -762,26 +816,28 @@ export default function TrackerApp() {
                   <div className="grid gap-2">
                     {data.habits.map((h) => {
                       const done = Boolean(todayEntry.completedHabits[h.id]);
+                      const mins = parseDurationMinutes(h.duration);
+                      const isThisRunning = timer.isRunning && timer.activeTimer?.ruleId === h.id;
                       return (
                         <div
                           key={h.id}
                           className={`group flex items-center gap-3 rounded-[13px] border p-3 transition ${done
-                              ? "border-[#245849] bg-[#102a28]"
-                              : "border-[#25354a] bg-[#121f31] hover:border-[#344b68]"
+                            ? "border-[#245849] bg-[#102a28]"
+                            : "border-[#25354a] bg-[#121f31] hover:border-[#344b68]"
                             }`}
                         >
                           <button
-                            onClick={() => toggleHabit(h.id)}
+                            onClick={() => handleHabitClick(h)}
                             aria-label={`Toggle ${h.name}`}
                             className={`grid h-5 w-5 flex-none place-items-center rounded-[7px] border transition ${done
-                                ? "border-[#42d6a0] bg-[#42d6a0] text-[#06251d]"
-                                : "border-[#60758e] bg-transparent"
+                              ? "border-[#42d6a0] bg-[#42d6a0] text-[#06251d]"
+                              : "border-[#60758e] bg-transparent"
                               }`}
                           >
                             {done && <Check className="h-3.5 w-3.5 stroke-[3]" />}
                           </button>
                           <button
-                            onClick={() => toggleHabit(h.id)}
+                            onClick={() => handleHabitClick(h)}
                             className="min-w-0 flex-1 text-left"
                           >
                             <div
@@ -793,7 +849,13 @@ export default function TrackerApp() {
                             <div className="mt-0.5 text-[11px] text-[#91a2ba]">{h.category}</div>
                           </button>
                           <span className="text-[11px] whitespace-nowrap text-[#a8bad0]">
-                            {h.duration}
+                            {isThisRunning
+                              ? formatTimerMMSS(timer.displaySeconds)
+                              : !done && mins > 0
+                                ? <>
+                                  <Play className="h-3 w-3 text-[#42d6a0]" />{" "}
+                                </>
+                                : h.duration}
                           </span>
                           <button
                             onClick={() => deleteHabit(h.id)}
@@ -810,8 +872,28 @@ export default function TrackerApp() {
               </div>
             </div>
 
+
+
             {/* Right: Top 3 Priorities + Quick Study Logger + Daily Notes */}
             <div className="space-y-4">
+              <div ref={focusTimerRef}>
+                <FocusTimerCard
+                  habits={data.habits}
+                  activeTimer={timer.activeTimer}
+                  displaySeconds={timer.displaySeconds}
+                  isRunning={timer.isRunning}
+                  canUseCustomTimer={entitlements.canUseCustomTimer}
+                  onStart={timer.startTimer}
+                  onStop={timer.stopTimer}
+                  onRequestUpgrade={() =>
+                    setUpgradeModal({
+                      open: true,
+                      reason:
+                        "Unlock custom timer durations, stopwatch mode & subject tags with the ₹149 90-Day Pass.",
+                    })
+                  }
+                />
+              </div>
               <div>
                 <div className="mt-3 mb-2.5 flex items-center justify-between">
                   <h3 className="text-[16px] font-bold">Focus & priorities</h3>
@@ -823,102 +905,117 @@ export default function TrackerApp() {
                     })}
                   </span>
                 </div>
-                <div className="rounded-[20px] border border-[#26364d] bg-gradient-to-br from-[#121e30] to-[#0f1928] p-4 shadow-[0_14px_40px_rgba(0,0,0,0.3)]">
-                  <div className="mb-3 flex items-center justify-between">
-                    <span className="text-[14px] font-bold">Today&apos;s top 3</span>
-                    <span className="rounded-full border border-[#245b4d] bg-[#163a34] px-2.5 py-0.5 text-[10px] font-extrabold text-[#42d6a0]">
-                      {todayEntry.priorities.length} / 3
-                    </span>
-                  </div>
-
-                  <div className="grid gap-2">
-                    {todayEntry.priorities.length === 0 ? (
-                      <div className="py-3 text-center text-xs text-[#91a2ba]">
-                        Add up to three priorities for today.
-                      </div>
-                    ) : (
-                      todayEntry.priorities.map((p) => (
-                        <div
-                          key={p.id}
-                          className="flex items-center gap-2.5 rounded-xl border border-[#25354a] bg-[#121f31] px-3 py-2.5"
-                        >
-                          <button
-                            onClick={() => togglePriority(p.id)}
-                            className={`grid h-5 w-5 flex-none place-items-center rounded-[7px] border ${p.done
-                                ? "border-[#42d6a0] bg-[#42d6a0] text-[#06251d]"
-                                : "border-[#60758e]"
-                              }`}
-                          >
-                            {p.done && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                          </button>
+                <div className="relative">
+                  <div
+                    className={`rounded-[20px] border border-[#26364d] bg-gradient-to-br from-[#121e30] to-[#0f1928] p-4 shadow-[0_14px_40px_rgba(0,0,0,0.3)] ${!entitlements.isPass ? "opacity-80" : ""
+                      }`}
+                  >
+                    <div className="mb-3 flex items-center justify-between">
+                      <span className="text-[14px] font-bold">Today&apos;s top 3</span>
+                      <div className="flex items-center gap-1.5">
+                        {!entitlements.isPass && (
                           <span
-                            className={`flex-1 text-[13px] ${p.done ? "text-[#91b9aa] line-through" : "text-[#edf4ff]"
-                              }`}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#f3bd68]/40 bg-[#f3bd68]/10 px-2 py-0.5 text-[10px] font-bold text-[#f3bd68]"
+                            title="Unlock with 90-Day Pass"
                           >
-                            {p.text}
+                            <Lock className="h-3 w-3" />
+                            Pass
                           </span>
-                          <button
-                            onClick={() => deletePriority(p.id)}
-                            className="rounded-lg p-1 text-[#91a2ba] hover:text-[#ff7e83]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                        )}
+                        <span className="rounded-full border border-[#245b4d] bg-[#163a34] px-2.5 py-0.5 text-[10px] font-extrabold text-[#42d6a0]">
+                          {todayEntry.priorities.length} / 3
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-2">
+                      {todayEntry.priorities.length === 0 ? (
+                        <div className="py-3 text-center text-xs text-[#91a2ba]">
+                          Add up to three priorities for today.
                         </div>
-                      ))
-                    )}
+                      ) : (
+                        todayEntry.priorities.map((p) => (
+                          <div
+                            key={p.id}
+                            className="flex items-center gap-2.5 rounded-xl border border-[#25354a] bg-[#121f31] px-3 py-2.5"
+                          >
+                            <button
+                              onClick={() => togglePriority(p.id)}
+                              className={`grid h-5 w-5 flex-none place-items-center rounded-[7px] border ${p.done
+                                  ? "border-[#42d6a0] bg-[#42d6a0] text-[#06251d]"
+                                  : "border-[#60758e]"
+                                }`}
+                            >
+                              {p.done && <Check className="h-3.5 w-3.5 stroke-[3]" />}
+                            </button>
+                            <span
+                              className={`flex-1 text-[13px] ${p.done ? "text-[#91b9aa] line-through" : "text-[#edf4ff]"
+                                }`}
+                            >
+                              {p.text}
+                            </span>
+                            <button
+                              onClick={() => deletePriority(p.id)}
+                              className="rounded-lg p-1 text-[#91a2ba] hover:text-[#ff7e83]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+
+                    <div className="mt-3 flex gap-2">
+                      <input
+                        value={newPriority}
+                        onChange={(e) => setNewPriority(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && addPriority()}
+                        placeholder="Add one important task…"
+                        className="flex-1 rounded-xl border border-[#30425a] bg-[#0c1625] px-3 py-2 text-sm text-[#edf4ff] outline-none focus:border-[#42d6a0]"
+                      />
+                      <button
+                        onClick={addPriority}
+                        disabled={todayEntry.priorities.length >= 3}
+                        className="rounded-xl border border-[#344963] bg-[#1c3046] px-3.5 py-2 text-xs font-bold text-[#d7e7fa] disabled:opacity-40"
+                      >
+                        Add
+                      </button>
+                    </div>
+
+                    <div className="mt-4">
+                      <label className="mb-1.5 block text-[11px] text-[#91a2ba]">
+                        Daily notes / reflection
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={todayEntry.note}
+                        onChange={(e) =>
+                          updateTodayDay((d) => ({ ...d, note: e.target.value }))
+                        }
+                        placeholder="What moved forward today? Any blockers?"
+                        className="w-full rounded-xl border border-[#30425a] bg-[#0c1625] p-3 text-sm text-[#edf4ff] outline-none focus:border-[#42d6a0]"
+                      />
+                    </div>
                   </div>
 
-                  <div className="mt-3 flex gap-2">
-                    <input
-                      value={newPriority}
-                      onChange={(e) => setNewPriority(e.target.value)}
-                      onKeyDown={(e) => e.key === "Enter" && addPriority()}
-                      placeholder="Add one important task…"
-                      className="flex-1 rounded-xl border border-[#30425a] bg-[#0c1625] px-3 py-2 text-sm text-[#edf4ff] outline-none focus:border-[#42d6a0]"
-                    />
+                  {!entitlements.isPass && (
                     <button
-                      onClick={addPriority}
-                      disabled={todayEntry.priorities.length >= 3}
-                      className="rounded-xl border border-[#344963] bg-[#1c3046] px-3.5 py-2 text-xs font-bold text-[#d7e7fa] disabled:opacity-40"
-                    >
-                      Add
-                    </button>
-                  </div>
-
-                  <div className="mt-4">
-                    <label className="mb-1.5 block text-[11px] text-[#91a2ba]">
-                      Daily notes / reflection
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={todayEntry.note}
-                      onChange={(e) =>
-                        updateTodayDay((d) => ({ ...d, note: e.target.value }))
+                      type="button"
+                      aria-label="Unlock Focus & priorities with 90-Day Pass"
+                      onClick={() =>
+                        setUpgradeModal({
+                          open: true,
+                          reason:
+                            "Unlock Today's Top 3 priorities and daily reflection notes with the ₹149 90-Day Pass.",
+                        })
                       }
-                      placeholder="What moved forward today? Any blockers?"
-                      className="w-full rounded-xl border border-[#30425a] bg-[#0c1625] p-3 text-sm text-[#edf4ff] outline-none focus:border-[#42d6a0]"
+                      className="absolute inset-0 z-10 cursor-pointer rounded-[20px] bg-transparent"
                     />
-                  </div>
+                  )}
                 </div>
               </div>
 
-              {/* Live Background-Safe Focus Timer */}
-              <FocusTimerCard
-                habits={data.habits}
-                activeTimer={timer.activeTimer}
-                displaySeconds={timer.displaySeconds}
-                isRunning={timer.isRunning}
-                canUseCustomTimer={entitlements.canUseCustomTimer}
-                onStart={timer.startTimer}
-                onStop={timer.stopTimer}
-                onRequestUpgrade={() =>
-                  setUpgradeModal({
-                    open: true,
-                    reason:
-                      "Unlock custom timer durations, stopwatch mode & subject tags with the ₹149 90-Day Pass.",
-                  })
-                }
-              />
+
 
               {/* Quick Study Session Logger */}
               <div className="rounded-[20px] border border-[#26364d] bg-gradient-to-br from-[#121e30] to-[#0f1928] p-4 shadow-[0_14px_40px_rgba(0,0,0,0.3)]">
@@ -1105,7 +1202,7 @@ export default function TrackerApp() {
             <div className="grid gap-4 md:grid-cols-2">
               <div className="rounded-[20px] border border-[#26364d] bg-gradient-to-br from-[#121e30] to-[#0f1928] p-5 shadow-[0_14px_40px_rgba(0,0,0,0.3)]">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="text-[14px] font-bold">Study hours trend</span>
+                  <span className="text-[14px] font-bold">Focus hours trend</span>
                   <span className="rounded-full border border-[#2b4c7e] bg-[#162742] px-2.5 py-0.5 text-[10px] font-bold text-[#77a9ff]">
                     Last 14 days
                   </span>
@@ -1115,7 +1212,7 @@ export default function TrackerApp() {
 
               <div className="rounded-[20px] border border-[#26364d] bg-gradient-to-br from-[#121e30] to-[#0f1928] p-5 shadow-[0_14px_40px_rgba(0,0,0,0.3)]">
                 <div className="mb-2 flex items-center justify-between">
-                  <span className="text-[14px] font-bold">Study time by subject</span>
+                  <span className="text-[14px] font-bold">Focus time by subject</span>
                   <span className="rounded-full border border-[#2b4c7e] bg-[#162742] px-2.5 py-0.5 text-[10px] font-bold text-[#77a9ff]">
                     All time
                   </span>
@@ -1150,8 +1247,8 @@ export default function TrackerApp() {
                       key={k}
                       title={`${k}: ${doneCount} habits${hasStudy ? " + study" : ""}`}
                       className={`grid aspect-square place-items-center rounded-lg border text-[10px] ${isActive
-                          ? "border-[#3cae89] bg-[#1d7059] text-[#eafff7]"
-                          : "border-[#293b53] bg-[#17263a] text-[#a8bad0]"
+                        ? "border-[#3cae89] bg-[#1d7059] text-[#eafff7]"
+                        : "border-[#293b53] bg-[#17263a] text-[#a8bad0]"
                         } ${isToday ? "ring-2 ring-[#f3bd68]" : ""} ${isFuture ? "opacity-35" : ""}`}
                     >
                       {i + 1}
@@ -1460,7 +1557,7 @@ export default function TrackerApp() {
                 </div>
                 <div>
                   <label className="mb-1 block text-xs text-[#91a2ba]">
-                    Daily study target (hours)
+                    Daily focus target (hours)
                   </label>
                   <input
                     type="number"
@@ -1542,8 +1639,8 @@ export default function TrackerApp() {
                   window.scrollTo({ top: 0, behavior: "smooth" });
                 }}
                 className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[10px] font-bold transition ${active
-                    ? "bg-[#17332f] text-[#42d6a0]"
-                    : "text-[#8193aa] hover:text-[#c7d5e8]"
+                  ? "bg-[#17332f] text-[#42d6a0]"
+                  : "text-[#8193aa] hover:text-[#c7d5e8]"
                   }`}
               >
                 <Icon className="h-4 w-4" />

@@ -153,6 +153,7 @@ export default function PaymentSuccessPage() {
           "We are still waiting for Cashfree to confirm the payment. Please keep this page open for a moment.",
         );
       } catch (error) {
+
         console.error("Payment verification error:", error);
 
         if (!cancelled) {

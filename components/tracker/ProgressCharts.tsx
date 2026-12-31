@@ -23,12 +23,28 @@ export type WeekBarDatum = {
 export type StudyTrendDatum = {
   day: string;
   hours: number;
+  minutes?: number;
 };
 
 export type SubjectBreakdownDatum = {
   subject: string;
   hours: number;
+  minutes?: number;
 };
+
+function formatHoursTooltip(hoursValue: number): string {
+  const totalMins = Math.round(hoursValue * 60);
+  if (totalMins < 60) return `${totalMins} min`;
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return m > 0 ? `${h}h ${m}m (${hoursValue.toFixed(2)} hrs)` : `${h} hrs`;
+}
+
+function formatAxisDuration(hoursValue: number): string {
+  if (hoursValue === 0) return "0";
+  if (hoursValue < 1) return `${Math.round(hoursValue * 60)}m`;
+  return `${Number(hoursValue.toFixed(1))}h`;
+}
 
 export function WeeklyCompletionChart({ data }: { data: WeekBarDatum[] }) {
   return (
@@ -75,10 +91,12 @@ export function WeeklyCompletionChart({ data }: { data: WeekBarDatum[] }) {
 }
 
 export function StudyHoursTrendChart({ data }: { data: StudyTrendDatum[] }) {
+  const maxHours = Math.max(...data.map((d) => d.hours), 0.1);
+
   return (
     <div className="h-[200px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
+        <AreaChart data={data} margin={{ top: 10, right: 8, left: -16, bottom: 0 }}>
           <defs>
             <linearGradient id="studyGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="5%" stopColor="#42d6a0" stopOpacity={0.45} />
@@ -93,10 +111,11 @@ export function StudyHoursTrendChart({ data }: { data: StudyTrendDatum[] }) {
             tickLine={false}
           />
           <YAxis
+            domain={[0, maxHours < 1 ? Math.ceil(maxHours * 10) / 10 : "auto"]}
             tick={{ fill: "#91a2ba", fontSize: 11 }}
             axisLine={false}
             tickLine={false}
-            tickFormatter={(v) => `${v}h`}
+            tickFormatter={formatAxisDuration}
           />
           <Tooltip
             contentStyle={{
@@ -106,7 +125,7 @@ export function StudyHoursTrendChart({ data }: { data: StudyTrendDatum[] }) {
               color: "#edf4ff",
               fontSize: "12px",
             }}
-            formatter={(value) => [`${Number(value ?? 0).toFixed(1)} hrs`, "Study"]}
+            formatter={(value) => [formatHoursTooltip(Number(value ?? 0)), "Focus"]}
           />
           <Area
             type="monotone"
@@ -131,6 +150,8 @@ export function SubjectHoursChart({ data }: { data: SubjectBreakdownDatum[] }) {
     );
   }
 
+  const maxHours = Math.max(...data.map((d) => d.hours), 0.1);
+
   return (
     <div className="h-[200px] w-full">
       <ResponsiveContainer width="100%" height="100%">
@@ -142,10 +163,11 @@ export function SubjectHoursChart({ data }: { data: SubjectBreakdownDatum[] }) {
           <CartesianGrid strokeDasharray="3 3" stroke="#223247" horizontal={false} />
           <XAxis
             type="number"
+            domain={[0, maxHours < 1 ? Math.ceil(maxHours * 10) / 10 : "auto"]}
             tick={{ fill: "#91a2ba", fontSize: 11 }}
             axisLine={{ stroke: "#314159" }}
             tickLine={false}
-            tickFormatter={(v) => `${v}h`}
+            tickFormatter={formatAxisDuration}
           />
           <YAxis
             type="category"
@@ -164,9 +186,15 @@ export function SubjectHoursChart({ data }: { data: SubjectBreakdownDatum[] }) {
               color: "#edf4ff",
               fontSize: "12px",
             }}
-            formatter={(value) => [`${Number(value ?? 0).toFixed(1)} hrs`, "Total"]}
+            formatter={(value) => [formatHoursTooltip(Number(value ?? 0)), "Total"]}
           />
-          <Bar dataKey="hours" fill="#77a9ff" radius={[0, 8, 8, 0]} maxBarSize={24} />
+          <Bar
+            dataKey="hours"
+            fill="#77a9ff"
+            radius={[0, 8, 8, 0]}
+            maxBarSize={24}
+            minPointSize={4}
+          />
         </BarChart>
       </ResponsiveContainer>
     </div>
