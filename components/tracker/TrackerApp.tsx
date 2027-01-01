@@ -75,10 +75,25 @@ function emptyDay(): DayEntry {
 
 function parseDurationMinutes(duration: string): number {
   const lower = duration.toLowerCase();
+  const hours = lower.match(/(\d+(?:\.\d+)?)\s*(?:hrs?|hours?)\b/);
+  const minutes = lower.match(/(\d+(?:\.\d+)?)\s*(?:mins?|minutes?)\b/);
+  if (hours || minutes) {
+    return Math.round(
+      (Number(hours?.[1]) || 0) * 60 + (Number(minutes?.[1]) || 0),
+    );
+  }
+
   const num = parseFloat(lower);
   if (!Number.isFinite(num) || num <= 0) return 0;
   if (lower.includes("hr") || lower.includes("hour")) return Math.round(num * 60);
   return Math.round(num);
+}
+
+function formatDuration(hours: number, minutes: number): string {
+  if (hours > 0 && minutes > 0) return `${hours} hr ${minutes} min`;
+  if (hours > 0) return `${hours} hr`;
+  if (minutes > 0) return `${minutes} min`;
+  return "";
 }
 
 export default function TrackerApp() {
@@ -98,7 +113,8 @@ export default function TrackerApp() {
   const [showAddHabit, setShowAddHabit] = useState(false);
   const [habitName, setHabitName] = useState("");
   const [habitCategory, setHabitCategory] = useState("Habit");
-  const [habitDuration, setHabitDuration] = useState("30 min");
+  const [habitHours, setHabitHours] = useState(0);
+  const [habitMinutes, setHabitMinutes] = useState(30);
 
   // Study logger state
   const [studySubject, setStudySubject] = useState("");
@@ -404,6 +420,7 @@ export default function TrackerApp() {
   function addHabit() {
     const name = habitName.trim();
     if (!name) return;
+    const duration = formatDuration(habitHours, habitMinutes);
     if (!entitlements.canAddUnlimitedRules && data.habits.length >= FREE_MAX_RULES) {
       setUpgradeModal({
         open: true,
@@ -415,12 +432,13 @@ export default function TrackerApp() {
       id: createId("h"),
       name,
       category: habitCategory.trim() || "Habit",
-      duration: habitDuration.trim() || "Daily",
+      duration: duration || "Daily",
       isNonNegotiable: true,
     };
     persist({ ...data, habits: [...data.habits, item] });
     setHabitName("");
-    setHabitDuration("30 min");
+    setHabitHours(0);
+    setHabitMinutes(30);
     setShowAddHabit(false);
   }
 
@@ -772,40 +790,71 @@ export default function TrackerApp() {
               </div>
 
               {showAddHabit && (
-                <div className="mb-3 rounded-[20px] border border-[#26364d] bg-[#121f31] p-4">
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    <input
-                      value={habitName}
-                      onChange={(e) => setHabitName(e.target.value)}
-                      placeholder="Habit name (e.g. Solve 20 MCQs)"
-                      className="rounded-xl border border-[#30425a] bg-[#0c1625] px-3 py-2 text-sm text-[#edf4ff] outline-none focus:border-[#42d6a0] sm:col-span-3"
-                    />
-                    <select
-                      value={habitCategory}
-                      onChange={(e) => setHabitCategory(e.target.value)}
-                      className="rounded-xl border border-[#30425a] bg-[#0c1625] px-3 py-2 text-sm text-[#edf4ff] outline-none focus:border-[#42d6a0]"
-                    >
-                      {HABIT_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      value={habitDuration}
-                      onChange={(e) => setHabitDuration(e.target.value)}
-                      placeholder="Duration (e.g. 45 min , 2 hr)"
-                      className="rounded-xl border border-[#30425a] bg-[#0c1625] px-3 py-2 text-sm text-[#edf4ff] outline-none focus:border-[#42d6a0]"
-                    />
-                    <button
-                      onClick={addHabit}
-                      className="rounded-xl bg-[#42d6a0] px-4 py-2 text-sm font-bold text-[#06251d]"
-                    >
-                      Save habit
-                    </button>
-                  </div>
-                </div>
-              )}
+  <div className="mb-3 rounded-[20px] border border-[#26364d] bg-[#121f31] p-4">
+    <div className="grid gap-2 sm:grid-cols-3">
+      <input
+        value={habitName}
+        onChange={(e) => setHabitName(e.target.value)}
+        placeholder="Habit name (e.g. Solve 20 MCQs)"
+        className="rounded-xl border border-[#30425a] bg-[#0c1625] px-3 py-2 text-sm text-[#edf4ff] outline-none focus:border-[#42d6a0] sm:col-span-3"
+      />
+      <select
+        value={habitCategory}
+        onChange={(e) => setHabitCategory(e.target.value)}
+        className="rounded-xl border border-[#30425a] bg-[#0c1625] px-3 py-2 text-sm text-[#edf4ff] outline-none focus:border-[#42d6a0]"
+      >
+        {HABIT_CATEGORIES.map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </select>
+
+      <div className="flex items-center gap-2">
+        <input
+          type="number"
+          min={0}
+          max={12}
+          step={1}
+          value={habitHours}
+          onChange={(e) =>
+            setHabitHours(
+              Math.min(12, Math.max(0, Math.floor(Number(e.target.value) || 0))),
+            )
+          }
+          aria-label="Hours"
+          placeholder="0"
+          className="w-full min-w-0 rounded-xl border border-[#30425a] bg-[#0c1625] px-3 py-2 text-sm text-[#edf4ff] outline-none focus:border-[#42d6a0]"
+        />
+        <span className="shrink-0 text-xs font-medium text-[#91a2ba]">hr</span>
+
+        <input
+          type="number"
+          min={0}
+          max={59}
+          step={1}
+          value={habitMinutes}
+          onChange={(e) =>
+            setHabitMinutes(
+              Math.min(59, Math.max(0, Math.floor(Number(e.target.value) || 0))),
+            )
+          }
+          aria-label="Minutes"
+          placeholder="0"
+          className="w-full min-w-0 rounded-xl border border-[#30425a] bg-[#0c1625] px-3 py-2 text-sm text-[#edf4ff] outline-none focus:border-[#42d6a0]"
+        />
+        <span className="shrink-0 text-xs font-medium text-[#91a2ba]">min</span>
+      </div>
+
+      <button
+        onClick={addHabit}
+        className="rounded-xl bg-[#42d6a0] px-4 py-2 text-sm font-bold text-[#06251d]"
+      >
+        Save habit
+      </button>
+    </div>
+  </div>
+)}
 
               <div className="rounded-[20px] border border-[#26364d] bg-gradient-to-br from-[#121e30] to-[#0f1928] p-4 shadow-[0_14px_40px_rgba(0,0,0,0.3)]">
                 {data.habits.length === 0 ? (
@@ -1018,7 +1067,7 @@ export default function TrackerApp() {
 
 
               {/* Quick Study Session Logger */}
-              <div className="rounded-[20px] border border-[#26364d] bg-gradient-to-br from-[#121e30] to-[#0f1928] p-4 shadow-[0_14px_40px_rgba(0,0,0,0.3)]">
+              {/* <div className="rounded-[20px] border border-[#26364d] bg-gradient-to-br from-[#121e30] to-[#0f1928] p-4 shadow-[0_14px_40px_rgba(0,0,0,0.3)]">
                 <div className="mb-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <BookOpen className="h-4 w-4 text-[#77a9ff]" />
@@ -1056,7 +1105,7 @@ export default function TrackerApp() {
                 >
                   ＋ Log study minutes
                 </button>
-              </div>
+              </div> */}
             </div>
           </main>
         )}
@@ -1534,7 +1583,7 @@ export default function TrackerApp() {
                     className="w-full rounded-xl border border-[#30425a] bg-[#0c1625] px-3 py-2 text-sm outline-none focus:border-[#42d6a0]"
                   />
                 </div>
-                <div>
+                {/* <div>
                   <label className="mb-1 block text-xs text-[#91a2ba]">
                     Challenge duration (days)
                   </label>
@@ -1554,7 +1603,7 @@ export default function TrackerApp() {
                     }
                     className="w-full rounded-xl border border-[#30425a] bg-[#0c1625] px-3 py-2 text-sm outline-none focus:border-[#42d6a0]"
                   />
-                </div>
+                </div> */}
                 <div>
                   <label className="mb-1 block text-xs text-[#91a2ba]">
                     Daily focus target (hours)

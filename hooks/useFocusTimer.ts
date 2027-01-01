@@ -94,7 +94,6 @@ export function useFocusTimer({
   const clearTimerState = useCallback(() => {
     setActiveTimer(null);
     setDisplaySeconds(0);
-    finishedRef.current = false;
     if (typeof window !== "undefined") {
       window.localStorage.removeItem(TIMER_LOCAL_KEY);
     }
@@ -149,7 +148,7 @@ export function useFocusTimer({
     if (!originalTitleRef.current) {
       originalTitleRef.current = document.title;
     }
-    computeAndSync(activeTimer);
+    const initialSync = window.setTimeout(() => computeAndSync(activeTimer), 0);
 
     const interval = window.setInterval(() => {
       computeAndSync(activeTimer);
@@ -163,6 +162,7 @@ export function useFocusTimer({
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
+      window.clearTimeout(initialSync);
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibility);
     };

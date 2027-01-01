@@ -40,8 +40,9 @@ export default function FocusTimerCard({
   const [timerMode, setTimerMode] = useState<"countdown" | "stopwatch">("countdown");
 
   function handleStart() {
+    const requestedMinutes = Number(customMinutes);
     const mins = canUseCustomTimer
-      ? Math.max(1, Number(customMinutes) || selectedPreset)
+      ? Math.min(240, Math.max(1, requestedMinutes || selectedPreset))
       : selectedPreset;
     onStart({
       durationMinutes: mins,
@@ -138,7 +139,15 @@ export default function FocusTimerCard({
                   min={1}
                   max={240}
                   value={customMinutes}
-                  onChange={(e) => setCustomMinutes(e.target.value)}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    const minutes = Number(value);
+                    setCustomMinutes(
+                      value === "" || !Number.isFinite(minutes)
+                        ? value
+                        : String(Math.min(240, Math.max(1, Math.floor(minutes)))),
+                    );
+                  }}
                   className="rounded-xl border border-[#30425a] bg-[#0c1625] px-2.5 py-1.5 text-center text-xs text-[#edf4ff] outline-none focus:border-[#42d6a0]"
                 />
               )}
