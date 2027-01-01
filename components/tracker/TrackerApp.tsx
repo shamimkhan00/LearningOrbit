@@ -270,8 +270,15 @@ export default function TrackerApp() {
       if (hasHabit || hasStudy) activeDays++;
     }
 
+    // An unfinished today should not erase the streak from completed days.
+    // Today is included only after it has habit or study activity.
+    const todayHasActivity = Boolean(
+      Object.values(todayEntry.completedHabits || {}).some(Boolean) ||
+      data.studySessions.some((s) => s.date === todayKey),
+    );
     let streak = 0;
-    for (let i = 0; i < duration; i++) {
+    const streakStartOffset = todayHasActivity ? 0 : 1;
+    for (let i = streakStartOffset; i < duration; i++) {
       const k = offsetLocalDate(todayKey, -i);
       const d = data.days[k];
       const hasHabit = d && Object.values(d.completedHabits || {}).some(Boolean);
