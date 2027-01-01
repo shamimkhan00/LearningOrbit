@@ -1663,6 +1663,19 @@ export default function TrackerApp() {
                 </button>
               </div>
             </div>
+
+            <div className="rounded-[20px] border border-[#26364d] bg-gradient-to-br from-[#121e30] to-[#0f1928] p-5 shadow-[0_14px_40px_rgba(0,0,0,0.3)]">
+              <div className="mb-2 text-[14px] font-bold">Need help?</div>
+              <p className="mb-3 text-xs text-[#91a2ba]">
+                Questions or need assistance with your tracker?
+              </p>
+              <Link
+                href="/contact"
+                className="inline-flex items-center rounded-xl border border-[#344963] bg-[#1c3046] px-4 py-2 text-xs font-bold text-[#d7e7fa] transition hover:bg-[#223652]"
+              >
+                Contact us
+              </Link>
+            </div>
           </main>
         )}
       </div>
